@@ -1,0 +1,100 @@
+# Second Source
+
+**Crypto news on your glasses, with a second opinion.**
+
+Built for the Heads Up hackathon (Even G2). Track 01, Messaging & News, plus Best Telegram integration.
+
+---
+
+## The problem I kept running into
+
+Crypto Telegram is loud. The same story shows up in five channels, one of them is hyping it, and another is a stranger telling you to "connect your wallet to claim." Most tools on a pair of glasses would just *summarise* that noise and hand it to you in one tidy line, which makes it look more trustworthy than it is.
+
+So Second Source does one thing differently. Before it tells you what happened, it tells you **how much to believe it**.
+
+## What it looks like
+
+This is a real screenshot-sized card from the Even Hub simulator (576x288):
+
+```
+2/7  OK 2 channels agree
+Binance SAFU Fund Adjustment
+Insurance fund holdings change
+
+1st @binance_announcements 11:32, @whale_alert_io +4h
+Tap=share  Scroll=next
+```
+
+The top line is the point:
+
+| You see | It means |
+|---|---|
+| `OK 2 channels agree` | Two or more channels you follow posted the same story |
+| `1 source only` | One channel posted it. Not wrong, just not confirmed yet |
+| `! CAUTION` / `!! SCAM RISK` | The wording looks like a scam (giveaway or hype wording, asks for wallet access, pressure to act, odd links). It tells you which |
+
+The bottom line shows **who posted first and how long the others took**. It's a quick way to see where a story started and whether everyone is just repeating one post.
+
+## Try the flow
+
+1. Open the glasses app. Cards from your channels and your Telegram group chats appear.
+2. **Scroll** to move, **tap** to act, **double-tap** to leave.
+3. On a chat card, tap to review the drafted reply. Tap again to send, or **scroll down to say your own reply**. The app turns your speech into a short message in your voice, and shows it to you first.
+4. On a story card, tap to share a one-line summary with its source link.
+
+Nothing is ever sent without that last confirm tap.
+
+## What's honest about it
+
+I'd rather you hear the limits from me than find them in the demo.
+
+- **The scam flag is a small set of readable rules, not AI.** One severe sign (asking for a seed phrase, wallet access, or a lookalike exchange domain) is enough for `SCAM RISK`; weaker signs (giveaway wording, pressure, odd links) need two. It can miss scams and it can flag innocent posts. Treat it as "take a second look", never as proof either way.
+- **"These posts are the same story" is done by an LLM.** It can group wrongly.
+- **Not tested on real G2 glasses.** I tested in the Even Hub simulator and in a browser. Voice was tested end to end in the simulator, which captures the Mac's real microphone and sends the same `audioPcm` events the glasses do. That run used synthesised speech played into the mic, so treat live-voice accuracy and the glasses' own microphone as untested.
+- **It follows the public channels you list.** It can't read your private subscriptions. With one channel you'll only ever see `1 source only`.
+- **Drafts can still be a bit forward.** A guard replaces any AI draft that makes a commitment (a time, yes/no, a promise) with a neutral line, but that's also rule-based. That's why every send needs your tap.
+- The rules are small and English only. The default channels don't post scams, so seeing a `SCAM RISK` card needs a test post: I used a fake giveaway in my own test group, or you can post one in your own public test channel (see below).
+
+## How it works
+
+```
+Even G2 app (TypeScript, WebView)  <->  small Node backend  <->  Telegram, public channel pages, an LLM
+```
+
+- `src/main.ts`: the glasses screens and gestures (tap, scroll, double-tap, microphone).
+- `server/server.mjs`: a zero-dependency backend. It reads **public** channel previews (`t.me/s/<channel>`), reads messages sent to *your own* bot, asks an OpenAI-compatible LLM to cluster stories and draft replies, and sends replies through your bot after you confirm. Keys live only here, never in the app.
+- `test/risk.test.mjs`: tests for the scam-wording rules against the real rule table.
+
+## Run it
+
+Node 18+.
+
+```bash
+npm install
+cp server/.env.example server/.env    # optional: with no keys it runs in demo mode
+npm run server                         # backend on :8787
+npm run dev                            # app on :5173 (second terminal)
+npx evenhub-simulator http://localhost:5173   # third terminal
+npm test                               # scam-wording rules
+```
+
+- No Telegram token means demo chats. No LLM key means a plain fallback digest and a neutral draft.
+- In a browser at `http://localhost:5173`: Enter = tap, arrow keys = scroll, `v` on a chat confirm screen simulates a spoken reply by typing it.
+- Telegram: create a bot with @BotFather, turn privacy mode off (`/setprivacy`), add it to your group. Put the public channels you want in `CHANNELS`.
+- To see a `SCAM RISK` card: make your own public test channel, post an obviously fake giveaway, and add the channel to `CHANNELS`.
+
+## Safety and privacy
+
+- It never moves money, signs anything or touches a wallet.
+- The bot only sees chats it's added to. Channel reading uses public pages.
+- Voice goes to the LLM provider you configure for transcription. The backend doesn't store audio. Recent chat messages are kept in a local, git-ignored `server/state.json`.
+- Keys are in git-ignored `.env` files. None are in this repo.
+
+## What existed before 23 Nov 2026
+
+The Even Hub SDK, CLI and simulator, the `asr` starter from `evenhub-templates` (I reused its event-handling pattern and companion-page styles, and removed its speech stub), Vite, TypeScript, the Telegram Bot API and public channel pages. The backend, the trust and "first seen" logic, story clustering, the voice reply flow and the glasses screens were written during the hackathon.
+
+## Requests for the platforms
+
+- Even Hub: a documented audio sample format per host (the SDK gives `audioPcm` as bytes or an encoded string depending on the host), and a way to feed a test audio file into the simulator.
+- Telegram: a read-only token limited to chosen channels, so wearable apps don't need a full account login.

@@ -1,0 +1,25 @@
+{
+  "package_id": "com.anshul.secondsource",
+  "edition": "202601",
+  "name": "Second Source",
+  "version": "0.1.0",
+  "min_app_version": "2.0.0",
+  "min_sdk_version": "0.0.10",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Reads your chosen Telegram chats from your own backend and sends replies you confirm.",
+      "whitelist": [
+        "https://localhost:8787"
+      ]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Records your spoken reply, only while you are dictating, to turn it into a message you confirm before it is sent."
+    }
+  ],
+  "supported_languages": [
+    "en"
+  ]
+}

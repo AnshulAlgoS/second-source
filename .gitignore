@@ -1,0 +1,6 @@
+.env
+.env.local
+dist/
+node_modules/
+server/.env
+server/state.json
