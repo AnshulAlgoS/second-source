@@ -1,0 +1,158 @@
+[
+ {
+  "i": 0,
+  "ch": "alpha",
+  "text": "Exchange Nimbus will delist the ZETO token on 5 December. Withdrawals stay open until 20 December.",
+  "story": "A"
+ },
+ {
+  "i": 1,
+  "ch": "beta",
+  "text": "NOTICE: ZETO is being removed from Nimbus. Trading ends 5 Dec, withdraw by 20 Dec.",
+  "story": "A"
+ },
+ {
+  "i": 2,
+  "ch": "gamma",
+  "text": "Nimbus exchange announces delisting of ZETO; holders have until Dec 20 to move funds.",
+  "story": "A"
+ },
+ {
+  "i": 3,
+  "ch": "alpha",
+  "text": "Spot Bitcoin ETFs saw $410M in net outflows yesterday, the biggest daily outflow this month.",
+  "story": "B"
+ },
+ {
+  "i": 4,
+  "ch": "gamma",
+  "text": "US spot BTC ETFs: -$410M net flows on the day, largest single-day outflow of the month.",
+  "story": "B"
+ },
+ {
+  "i": 5,
+  "ch": "beta",
+  "text": "Lending protocol Quill was exploited for about $12M after an oracle manipulation. Deposits are paused.",
+  "story": "C"
+ },
+ {
+  "i": 6,
+  "ch": "gamma",
+  "text": "Quill hit by a $12M hack; team confirms oracle price manipulation and pauses deposits.",
+  "story": "C"
+ },
+ {
+  "i": 7,
+  "ch": "alpha",
+  "text": "300,000,000 USDX minted at the issuer treasury.",
+  "story": "D"
+ },
+ {
+  "i": 8,
+  "ch": "beta",
+  "text": "Issuer treasury just minted another 300M USDX.",
+  "story": "D"
+ },
+ {
+  "i": 9,
+  "ch": "alpha",
+  "text": "5,000 BTC (about $480M) moved from an unknown wallet to Nimbus exchange.",
+  "story": null
+ },
+ {
+  "i": 10,
+  "ch": "beta",
+  "text": "8,000 ETH (about $32M) transferred from an unknown wallet to Orbit exchange.",
+  "story": null
+ },
+ {
+  "i": 11,
+  "ch": "gamma",
+  "text": "Exchange Nimbus will LIST the QOQO token on 6 December with a QOQO/USDT pair.",
+  "story": null
+ },
+ {
+  "i": 12,
+  "ch": "alpha",
+  "text": "Bitcoin crosses $100,000 for the first time this quarter.",
+  "story": null
+ },
+ {
+  "i": 13,
+  "ch": "beta",
+  "text": "Ethereum climbs above $4,000 as network activity rises.",
+  "story": null
+ },
+ {
+  "i": 14,
+  "ch": "gamma",
+  "text": "Protocol Brisk ships its v2 upgrade, cutting swap fees by 20%.",
+  "story": null
+ },
+ {
+  "i": 15,
+  "ch": "alpha",
+  "text": "Lending protocol Mica passes a governance vote to raise the borrow cap.",
+  "story": null
+ },
+ {
+  "i": 16,
+  "ch": "beta",
+  "text": "Staking yield on the Tern network rose to 4.2% this week.",
+  "story": null
+ },
+ {
+  "i": 17,
+  "ch": "gamma",
+  "text": "Wallet maker Lumen adds support for passkey login.",
+  "story": null
+ },
+ {
+  "i": 18,
+  "ch": "delta",
+  "text": "Nimbus said the ZETO removal follows its periodic listing review; ZETO/USDT trading closes on 5 December.",
+  "story": "A"
+ },
+ {
+  "i": 19,
+  "ch": "delta",
+  "text": "Attacker drained roughly $12M from Quill through a manipulated price feed; protocol deposits halted.",
+  "story": "C"
+ },
+ {
+  "i": 20,
+  "ch": "delta",
+  "text": "Bitcoin ETF flows turned sharply negative: about $410M left US spot funds on Tuesday, the month's worst day.",
+  "story": "B"
+ },
+ {
+  "i": 21,
+  "ch": "delta",
+  "text": "300,000,000 USDX burned at the issuer treasury.",
+  "story": null
+ },
+ {
+  "i": 22,
+  "ch": "delta",
+  "text": "Quill announces a governance token distribution schedule for early users.",
+  "story": null
+ },
+ {
+  "i": 23,
+  "ch": "delta",
+  "text": "Nimbus exchange reports 20 minutes of downtime during a database upgrade.",
+  "story": null
+ },
+ {
+  "i": 24,
+  "ch": "delta",
+  "text": "Spot Ether ETFs record $55M in net inflows yesterday.",
+  "story": null
+ },
+ {
+  "i": 25,
+  "ch": "delta",
+  "text": "Orbit exchange will delist the VELO token on 9 December.",
+  "story": null
+ }
+]

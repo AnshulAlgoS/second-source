@@ -10,7 +10,8 @@
     "pack": "npm run build && evenhub pack app.json dist",
     "simulate": "evenhub-simulator http://localhost:5173",
     "server": "node server/server.mjs",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "eval": "node eval/cluster-eval.mjs"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.10"

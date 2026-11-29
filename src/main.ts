@@ -12,8 +12,8 @@ mountUi()
 // Backend base URL. Must be HTTPS and whitelisted in app.json when running on real glasses.
 const API = (import.meta.env.VITE_API_BASE as string) || 'http://localhost:8787'
 
-type Chat = { kind: 'chat'; id: number; title: string; count: number; digest: string; draft: string; risk: string; flags: string[] }
-type Story = { kind: 'story'; headline: string; why: string; channels: string[]; sources: number; first: { ch: string; at: number }; then: { ch: string; lagMin: number }[]; trust: string; flags: string[]; link: string; ageMin: number; id: number; title: string; draft: string; digest: string }
+type Chat = { kind: 'chat'; id: number; title: string; count: number; digest: string; draft: string; risk: string; flags: string[]; flagged: number; senders: number }
+type Story = { kind: 'story'; statsLine: string; headline: string; why: string; channels: string[]; sources: number; first: { ch: string; at: number }; then: { ch: string; lagMin: number }[]; trust: string; flags: string[]; link: string; ageMin: number; id: number; title: string; draft: string; digest: string }
 type Item = Chat | Story
 let shareTitle = ''
 type View = 'loading' | 'empty' | 'card' | 'confirm' | 'sent' | 'error' | 'listening' | 'thinking'
@@ -54,9 +54,13 @@ function screen(): string {
     const hhmm = new Date(it.first.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
     const lag = (m: number) => (m < 1 ? 'same time' : m < 60 ? `+${m}m` : `+${Math.round(m / 60)}h`)
     const prov = `1st @${it.first.ch} ${hhmm}` + it.then.map(t => `, @${t.ch} ${lag(t.lagMin)}`).join('')
-    return `${idx + 1}/${items.length}  ${badge}\n${it.headline}\n${it.why}\n\n${prov}\n${it.id ? 'Tap=share' : ''}  Scroll=next`
+    const wave = it.trust === 'risk' && it.sources >= 2 ? ` (x${it.sources} posts)` : ''
+    return `${idx + 1}/${items.length}  ${badge}${wave}\n${it.headline}\n${it.why}\n\n${prov}\n${it.statsLine}\n${it.id ? 'Tap=share' : ''}  Scroll=next`
   }
-  if (it.risk === 'risk') return `${idx + 1}/${items.length}  !! SCAM RISK: ${it.flags[0]}\n${it.title}\n${it.digest}\n\nDon't reply or click links.\nScroll=next`
+  if (it.risk === 'risk') {
+    const wave = it.flagged >= 2 ? `\nWAVE: ${it.flagged} flagged messages, ${it.senders} sender${it.senders === 1 ? '' : 's'}` : ''
+    return `${idx + 1}/${items.length}  !! SCAM RISK: ${it.flags[0]}\n${it.title}\n${it.digest}${wave}\n\nDon't reply or click links.\nScroll=next`
+  }
   const warn = it.risk === 'caution' ? `! CAUTION: ${it.flags[0]}\n` : ''
   return `${idx + 1}/${items.length}  ${it.title}\n${warn}${it.digest}\n\nReply: "${it.draft}"\n\nTap=send  Scroll=next`
 }
@@ -91,8 +95,8 @@ async function load() {
   const j = c.status === 'fulfilled' ? c.value : { items: [], demo: false }
   const dj = d.status === 'fulfilled' ? d.value : { stories: [], shareTo: null, shareTitle: '' }
   shareTitle = dj.shareTitle
-  const stories: Story[] = dj.stories.map((x: Omit<Story, 'kind' | 'id' | 'title' | 'draft' | 'digest'>) => ({
-    ...x, kind: 'story', id: dj.shareTo ?? 0, title: shareTitle, digest: x.headline,
+  const stories: Story[] = dj.stories.map((x: Omit<Story, 'kind' | 'statsLine' | 'id' | 'title' | 'draft' | 'digest'>) => ({
+    ...x, kind: 'story', statsLine: dj.stats ? `Covers ${dj.stats.covered ?? '?'} of ${dj.stats.posts} posts, ${dj.stats.channels} ch` : '', id: dj.shareTo ?? 0, title: shareTitle, digest: x.headline,
     draft: `${x.headline}. ${x.trust === 'corroborated' ? `Seen in ${x.channels.length} channels.` : `Source: @${x.channels[0]}.`} ${x.link}`,
   }))
   items = [...j.items.map((x: Omit<Chat, 'kind'>) => ({ ...x, kind: 'chat' })), ...stories]

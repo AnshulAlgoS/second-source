@@ -5,17 +5,14 @@
 //      LLM_BASE_URL, LLM_API_KEY, LLM_MODEL (optional, any OpenAI-compatible API; without them a simple fallback is used)
 import http from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
-try { // load server/.env (no dependency); real env vars win
-  for (const l of readFileSync(new URL('./.env', import.meta.url), 'utf8').split('\n')) {
-    const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/)
-    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
-  }
-} catch {}
+import './env.mjs'
+import { LLM, llm } from './llm.mjs'
+import { riskOf, verdict, waveInfo } from './rules.mjs'
+import { clusterPosts } from './cluster.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || ''
 const ALLOW = new Set((process.env.ALLOWED_CHAT_IDS || '').split(',').map(s => s.trim()).filter(Boolean))
-const LLM = { base: process.env.LLM_BASE_URL, key: process.env.LLM_API_KEY, model: process.env.LLM_MODEL }
 const DEMO = !TOKEN
 const MAX_PER_CHAT = 12
 
@@ -49,22 +46,6 @@ if (DEMO) {
   for (const m of d) addMsg(...m)
 }
 
-async function llm(system, user, maxTokens = 120) {
-  if (!LLM.base || !LLM.key || !LLM.model) return null
-  try {
-    const r = await fetch(`${LLM.base.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${LLM.key}` },
-      body: JSON.stringify({ model: LLM.model, temperature: 0.3, max_tokens: maxTokens, chat_template_kwargs: { enable_thinking: false },
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-    })
-    if (!r.ok) { console.error('llm http', r.status); return null }
-    const j = await r.json()
-    return j.choices?.[0]?.message?.content?.trim() || null
-  } catch (e) { console.error('llm error', e.message); return null }
-}
-
-const llm2 = async (a, b, n) => (await llm(a, b, n)) || ''
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 
 async function refresh(c) {
@@ -73,11 +54,14 @@ async function refresh(c) {
   const convo = c.msgs.map(m => `${m.from}: ${m.text}`).join('\n')
   const digest = await llm('You are a note-taker, not a participant: NEVER answer or reply to the messages. Describe them in third person in at most 20 words, naming who said it and what they ask of the reader, e.g. "Maya asks if you can review the pricing page before 3pm." Plain text, no quotes.', convo)
   const draft = await llm('Write one short, friendly reply (max 15 words) that the reader could send to this chat. Do not promise anything specific such as times, money or commitments; stay neutral (e.g. "Thanks, let me check and get back to you.") unless the chat only needs an acknowledgement. Plain text only, no quotes.', convo)
-  const hits = c.msgs.flatMap(m => riskHits(m.text))
-  c.flags = [...new Set(hits.map(h => h[1]))]
-  c.risk = hits.some(h => h[2]) || c.flags.length >= 2 ? 'risk' : c.flags.length ? 'caution' : 'ok'
+  const v = verdict(c.msgs.map(m => m.text))
+  c.flags = v.flags
+  c.risk = v.level
+  const w = waveInfo(c.msgs)
+  c.flagged = w.flagged
+  c.senders = w.senders
   const last = c.msgs[c.msgs.length - 1]
-  const bad = [...c.msgs].reverse().find(m => riskHits(m.text).length)
+  const bad = [...c.msgs].reverse().find(m => riskOf(m.text).length)
   // On a flagged chat show the flagged message itself, not a summary that could blend it with real ones.
   c.digest = c.risk === 'risk' && bad ? clip(`${bad.from}: "${bad.text}"`, 110) : clip(digest || `${last.from}: ${last.text}`, 110)
   // Guard: an AI-written draft must not commit the user to anything (times, yes/no, promises).
@@ -109,16 +93,6 @@ if (!DEMO) poll()
 // Reads PUBLIC channel previews (t.me/s/<name>), no login. Clusters same-news across channels,
 // and flags scam-style language with plain, explainable rules (not an AI guess).
 const CHANNELS = (process.env.CHANNELS || 'binance_announcements,whale_alert_io,tonblockchain').split(',').map(s => s.trim()).filter(Boolean)
-const RISK = [   // [pattern, reason shown to the user, high severity (one hit is enough for SCAM RISK)]
-  [/seed phrase|recovery phrase|private key|secret key/i, 'asks for your seed phrase or key', true],
-  [/connect (your )?wallet|verify (your )?wallet|validate (your )?wallet|sync (your )?wallet/i, 'asks for wallet access', true],
-  [/\b(b[i1]nn?ance|coinbas[e3]|metamask|trust ?wallet|ledger|kraken)[-_.]?(support|airdrop|claim|verify|official|help)?\.(xyz|top|click|site|online|live|app|co|io|net|org|info)\b/i, 'lookalike exchange or wallet domain', true],
-  [/airdrop|giveaway|claim (your|now|reward)|double your|guaranteed (profit|return|gain)|100x|1000x|presale|whitelist spot/i, 'giveaway / hype wording'],
-  [/dm me|send (me )?\d|send .{1,30} to receive|limited time|act now|last chance|only \d+ (spots|slots) left|urgent(ly)? (migration|action)/i, 'pressure to act'],
-  [/recover(y)? (your )?(lost )?funds|funds recovery|admin will (dm|message) you|support will (dm|contact) you/i, 'recovery / fake support wording'],
-  [/bit\.ly|tinyurl|cutt\.ly|t\.me\/\+|\.xyz\/|\.top\//i, 'shortened / unusual link'],
-]
-
 const decode = h => h.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ' ').replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim()
 let feed = [], feedAt = 0
 async function scrape() {
@@ -138,36 +112,31 @@ async function scrape() {
   feedAt = Date.now()
   return feed
 }
-const riskHits = t => RISK.filter(([re]) => re.test(t))
-const riskOf = t => riskHits(t).map(([, why]) => why)
-globalThis.__riskOf = riskOf
 let digestCache = { at: 0, data: null }
 async function buildStories() {
   if (digestCache.data && Date.now() - digestCache.at < 120000) return digestCache.data
   const msgs = await scrape()
-  if (!msgs.length) return []
-  const list = msgs.map(m => `[${m.i}] @${m.ch}: ${clip(m.text, 260)}`).join('\n')
-  let groups = null
-  let out = await llm2('You cluster crypto-channel posts. Group posts about the SAME news. Return ONLY JSON: {"stories":[{"ids":[0,3],"headline":"max 60 chars","why":"max 40 chars: why a trader should care"}]}. At most 6 stories, most important first. Ignore ads.', list, 1500)
-  if (!out) out = await llm2('You cluster crypto-channel posts. Group posts about the SAME news. Return ONLY JSON: {"stories":[{"ids":[0,3],"headline":"max 60 chars","why":"max 60 chars"}]}. At most 6 stories.', list, 1500)
-  // tolerant parse: take every complete {"ids":[..],..} object even if the reply was cut off
-  groups = (out.match(/\{\s*"ids"\s*:\s*\[[^\]]*\][^{}]*\}/g) || []).map(x => { try { return JSON.parse(x) } catch { return null } }).filter(Boolean)
-  if (!Array.isArray(groups) || !groups.length) console.error('digest: LLM output unusable:', out.length)
-  if (!Array.isArray(groups) || !groups.length) groups = msgs.slice(0, 6).map(m => ({ ids: [m.i], headline: clip(m.text, 60), why: `@${m.ch}` }))
+  const stats = { posts: msgs.length, channels: new Set(msgs.map(m => m.ch)).size }
+  if (!msgs.length) return { stories: [], stats }
+  let groups = await clusterPosts(msgs, llm)
+  const usedModel = groups.length > 0
+  if (!usedModel) { console.error('digest: LLM grouping unusable, falling back to one post per story'); groups = msgs.slice(0, 6).map(m => ({ ids: [m.i], headline: clip(m.text, 60), why: `@${m.ch}` })) }
   const stories = groups.slice(0, 6).map(g => {
     const ms = (g.ids || []).map(i => msgs[i]).filter(Boolean).sort((a, b) => a.ts - b.ts)   // oldest first
     if (!ms.length) return null
     const chs = [...new Set(ms.map(m => m.ch))]
-    const flags = [...new Set(ms.flatMap(m => riskOf(m.text)))]
-    const severe = ms.some(m => riskHits(m.text).some(h => h[2]))
-    const trust = severe || flags.length >= 2 ? 'risk' : flags.length === 1 ? 'caution' : chs.length >= 2 ? 'corroborated' : 'single'
-    return { headline: clip(String(g.headline || ms[0].text), 64), why: clip(String(g.why || ''), 44), channels: chs, sources: ms.length, trust, flags,
+    const v = verdict(ms.map(m => m.text))
+    const trust = v.level === 'risk' ? 'risk' : v.level === 'caution' ? 'caution' : chs.length >= 2 ? 'corroborated' : 'single'
+    return { headline: clip(String(g.headline || ms[0].text), 64), why: clip(String(g.why || ''), 44), channels: chs, sources: ms.length, trust, flags: v.flags,
              link: `https://t.me/${ms[0].post}`, ageMin: Math.round((Date.now() - ms[0].ts) / 60000),
              first: { ch: ms[0].ch, at: ms[0].ts },
              then: chs.filter(c => c !== ms[0].ch).map(c => ({ ch: c, lagMin: Math.round((ms.find(m => m.ch === c).ts - ms[0].ts) / 60000) })) }
   }).filter(Boolean)
-  if (groups.length && stories.some(x => x.why && !x.why.startsWith('@'))) digestCache = { at: Date.now(), data: stories }
-  return stories
+  // Say honestly how much of what was read is actually shown: posts inside the shown stories vs all posts read.
+  stats.covered = new Set(groups.slice(0, 6).flatMap(g => (g.ids || []).filter(i => msgs[i]))).size
+  const data = { stories, stats }
+  if (usedModel) digestCache = { at: Date.now(), data }
+  return data
 }
 
 // ---------- Voice: speech -> text -> reply written in the chat's context ----------
@@ -204,9 +173,9 @@ http.createServer(async (req, res) => {
   if (req.url === '/api/inbox') {
     const open = [...chats.values()].filter(c => !c.handled)
     await Promise.all(open.map(refresh))
-    return send(res, 200, { demo: DEMO, items: open.map(c => ({ id: c.id, title: c.title, count: c.msgs.length, digest: c.digest, draft: c.draft, risk: c.risk || 'ok', flags: c.flags || [] })) })
+    return send(res, 200, { demo: DEMO, items: open.map(c => ({ id: c.id, title: c.title, count: c.msgs.length, digest: c.digest, draft: c.draft, risk: c.risk || 'ok', flags: c.flags || [], flagged: c.flagged || 0, senders: c.senders || 0 })) })
   }
-  if (req.url === '/api/digest') return send(res, 200, { channels: CHANNELS, shareTo: [...chats.values()][0]?.id ?? null, shareTitle: [...chats.values()][0]?.title ?? '', stories: await buildStories() })
+  if (req.url === '/api/digest') return send(res, 200, { channels: CHANNELS, shareTo: [...chats.values()][0]?.id ?? null, shareTitle: [...chats.values()][0]?.title ?? '', ...(await buildStories()) })
   if (req.url === '/api/voice' && req.method === 'POST') {
     const { id, pcm, text } = await body(req)
     const c = chats.get(id)

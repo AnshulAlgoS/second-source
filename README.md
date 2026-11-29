@@ -22,6 +22,7 @@ Binance SAFU Fund Adjustment
 Insurance fund holdings change
 
 1st @binance_announcements 11:32, @whale_alert_io +4h
+Covers 17 of 21 posts, 2 ch
 Tap=share  Scroll=next
 ```
 
@@ -33,7 +34,7 @@ The top line is the point:
 | `1 source only` | One channel posted it. Not wrong, just not confirmed yet |
 | `! CAUTION` / `!! SCAM RISK` | The wording looks like a scam (giveaway or hype wording, asks for wallet access, pressure to act, odd links). It tells you which |
 
-The bottom line shows **who posted first and how long the others took**. It's a quick way to see where a story started and whether everyone is just repeating one post.
+The line under the headline shows **who posted first and how long the others took**, and the last line says how much was read vs shown (`Covers 17 of 21 posts`). Only the 6 top stories fit, so the rest is not shown: the app says so instead of implying it showed everything. It's a quick way to see where a story started and whether everyone is just repeating one post.
 
 ## Try the flow
 
@@ -49,7 +50,7 @@ Nothing is ever sent without that last confirm tap.
 I'd rather you hear the limits from me than find them in the demo.
 
 - **The scam flag is a small set of readable rules, not AI.** One severe sign (asking for a seed phrase, wallet access, or a lookalike exchange domain) is enough for `SCAM RISK`; weaker signs (giveaway wording, pressure, odd links) need two. It can miss scams and it can flag innocent posts. Treat it as "take a second look", never as proof either way.
-- **"These posts are the same story" is done by an LLM.** It can group wrongly.
+- **"These posts are the same story" is done by an LLM.** It can group wrongly. On live data it sometimes folds several similar whale transfers into one vague story ("Large BTC transfers between exchanges"). `npm run eval` checks the grouping on 26 made-up, hand-labelled posts, including traps (a mint vs a burn of the same amount, a listing vs a delisting on the same exchange). It scored 100% precision and recall on 5 runs, but the set is small and I wrote it, so it is a sanity check and not a benchmark.
 - **Not tested on real G2 glasses.** I tested in the Even Hub simulator and in a browser. Voice was tested end to end in the simulator, which captures the Mac's real microphone and sends the same `audioPcm` events the glasses do. That run used synthesised speech played into the mic, so treat live-voice accuracy and the glasses' own microphone as untested.
 - **It follows the public channels you list.** It can't read your private subscriptions. With one channel you'll only ever see `1 source only`.
 - **Drafts can still be a bit forward.** A guard replaces any AI draft that makes a commitment (a time, yes/no, a promise) with a neutral line, but that's also rule-based. That's why every send needs your tap.
@@ -63,7 +64,9 @@ Even G2 app (TypeScript, WebView)  <->  small Node backend  <->  Telegram, publi
 
 - `src/main.ts`: the glasses screens and gestures (tap, scroll, double-tap, microphone).
 - `server/server.mjs`: a zero-dependency backend. It reads **public** channel previews (`t.me/s/<channel>`), reads messages sent to *your own* bot, asks an OpenAI-compatible LLM to cluster stories and draft replies, and sends replies through your bot after you confirm. Keys live only here, never in the app.
-- `test/risk.test.mjs`: tests for the scam-wording rules against the real rule table.
+- `server/rules.mjs`: the scam-wording rules, the verdict logic and the "wave" counter. `server/cluster.mjs`: the story-grouping prompt and parser. Both are what the server runs and what the tests check.
+- `test/risk.test.mjs` (`npm test`, 16 tests, no network): rules, verdict, wave counting and the tolerant parser.
+- `eval/` (`npm run eval`, needs an LLM key): the hand-labelled grouping check described above.
 
 ## Run it
 
@@ -75,7 +78,8 @@ cp server/.env.example server/.env    # optional: with no keys it runs in demo m
 npm run server                         # backend on :8787
 npm run dev                            # app on :5173 (second terminal)
 npx evenhub-simulator http://localhost:5173   # third terminal
-npm test                               # scam-wording rules
+npm test                               # 16 offline tests
+npm run eval                           # story-grouping check (needs LLM key)
 ```
 
 - No Telegram token means demo chats. No LLM key means a plain fallback digest and a neutral draft.

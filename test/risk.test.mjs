@@ -1,17 +1,10 @@
-// Run: npm test   (checks the plain-text scam-wording rules; no network, no keys)
+// Run: npm test   (no network, no keys). Tests the real modules the server uses.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { riskOf, isSevere, verdict, waveInfo } from '../server/rules.mjs'
+import { parseGroups } from '../server/cluster.mjs'
 
-// pull the RISK table out of server.mjs so the test uses the real rules
-const src = readFileSync(new URL('../server/server.mjs', import.meta.url), 'utf8')
-const table = src.match(/const RISK = \[([\s\S]*?)\n\]/)[1]
-const RISK = eval(`[${table}]`)
-const hits = t => RISK.filter(([re]) => re.test(t))
-const riskOf = t => hits(t).map(([, why]) => why)
-const severe = t => hits(t).some(h => h[2])
-
-test('flags a classic giveaway scam with two reasons', () => {
+test('flags a classic giveaway scam with several reasons', () => {
   const r = riskOf('GIVEAWAY! Connect your wallet now to claim 100x airdrop, limited time')
   assert.ok(r.includes('giveaway / hype wording'))
   assert.ok(r.includes('asks for wallet access'))
@@ -24,9 +17,39 @@ test('does not flag a normal exchange announcement', () => {
 test('does not flag a whale alert', () => {
   assert.deepEqual(riskOf('7,500 BTC (447,135,030 USD) transferred from unknown wallet to Binance'), [])
 })
-
-test('seed phrase request alone is severe', () => assert.ok(severe('Admin here: please send your seed phrase to restore access')))
-test('lookalike exchange domain is severe', () => assert.ok(severe('Verify your account at binance-support.xyz today')))
+test('seed phrase request alone is severe', () => assert.ok(isSevere('Admin here: please send your seed phrase to restore access')))
+test('lookalike exchange domain is severe', () => assert.ok(isSevere('Verify your account at binance-support.xyz today')))
 test('real exchange domain is not flagged', () => assert.deepEqual(riskOf('Details on https://www.binance.com/en/support/announcement'), []))
-test('a normal price headline is not severe', () => assert.equal(severe('ETF outflows hit $5.39B in November, Bitcoin slips 3%'), false))
+test('a normal price headline is not severe', () => assert.equal(isSevere('ETF outflows hit $5.39B in November, Bitcoin slips 3%'), false))
 test('fake recovery support is flagged', () => assert.ok(riskOf('We can help with funds recovery, admin will DM you').includes('recovery / fake support wording')))
+
+test('verdict: one weak sign is caution, two weak signs are risk, severe alone is risk', () => {
+  assert.equal(verdict(['Join the airdrop channel']).level, 'caution')
+  assert.equal(verdict(['Big airdrop, act now']).level, 'risk')
+  assert.equal(verdict(['Share your seed phrase']).level, 'risk')
+  assert.equal(verdict(['Lunch at 1?']).level, 'ok')
+})
+test('verdict combines weak signs spread over different messages', () => {
+  assert.equal(verdict(['Huge giveaway today', 'Hurry, last chance!']).level, 'risk')
+})
+
+test('wave: counts flagged messages and distinct senders', () => {
+  const w = waveInfo([
+    { from: 'A', text: 'Connect your wallet to claim airdrop' },
+    { from: 'B', text: 'Connect your wallet to claim airdrop' },
+    { from: 'A', text: 'Connect your wallet to claim airdrop' },
+    { from: 'C', text: 'see you at 5' },
+  ])
+  assert.deepEqual(w, { flagged: 3, senders: 2 })
+})
+test('wave: clean chat has no flagged messages', () => assert.deepEqual(waveInfo([{ from: 'A', text: 'hello' }]), { flagged: 0, senders: 0 }))
+
+test('parseGroups reads clean JSON', () => {
+  const g = parseGroups('{"stories":[{"ids":[0,3],"headline":"A","why":"B"},{"ids":[1],"headline":"C","why":"D"}]}')
+  assert.equal(g.length, 2); assert.deepEqual(g[0].ids, [0, 3])
+})
+test('parseGroups keeps complete stories when the reply was cut off', () => {
+  const g = parseGroups('{"stories":[{"ids":[0,3],"headline":"A","why":"B"},{"ids":[1],"headline":"C","why":"D"},{"ids":[2],"headlin')
+  assert.equal(g.length, 2)
+})
+test('parseGroups returns nothing for junk', () => assert.deepEqual(parseGroups('sorry I cannot'), []))
