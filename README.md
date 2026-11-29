@@ -17,12 +17,13 @@ So Second Source does one thing differently. Before it tells you what happened, 
 This is a real screenshot-sized card from the Even Hub simulator (576x288):
 
 ```
-2/7  OK 2 channels agree
-Binance SAFU Fund Adjustment
-Insurance fund holdings change
+2/7  OK 4 channels agree
+World Liberty Financial WLFI token crashes and sells ETH
+"Trump family's World Liberty Financial $WLFI crypto…"
 
-1st @binance_announcements 11:32, @whale_alert_io +4h
-Covers 17 of 21 posts, 2 ch
+1st @WatcherGuru 10:57, @cointelegraph +7m,
+@wublockchainenglish +48m, @whale_alert_io +3h
+Covers 17 of 40 posts, 5 ch
 Tap=share  Scroll=next
 ```
 
@@ -34,7 +35,7 @@ The top line is the point:
 | `1 source only` | One channel posted it. Not wrong, just not confirmed yet |
 | `! CAUTION` / `!! SCAM RISK` | The wording looks like a scam (giveaway or hype wording, asks for wallet access, pressure to act, odd links). It tells you which |
 
-The line under the headline shows **who posted first and how long the others took**, and the last line says how much was read vs shown (`Covers 17 of 21 posts`). Only the 6 top stories fit, so the rest is not shown: the app says so instead of implying it showed everything. It's a quick way to see where a story started and whether everyone is just repeating one post.
+The quoted line is the first post's own words (not an AI opinion). Under it, **who posted first and how long the others took**, and the last line says how much was read vs shown (`Covers 17 of 21 posts`). Only the 6 top stories fit, so the rest is not shown: the app says so instead of implying it showed everything. It's a quick way to see where a story started and whether everyone is just repeating one post.
 
 ## Try the flow
 
@@ -50,7 +51,7 @@ Nothing is ever sent without that last confirm tap.
 I'd rather you hear the limits from me than find them in the demo.
 
 - **The scam flag is a small set of readable rules, not AI.** One severe sign (asking for a seed phrase, wallet access, or a lookalike exchange domain) is enough for `SCAM RISK`; weaker signs (giveaway wording, pressure, odd links) need two. It can miss scams and it can flag innocent posts. Treat it as "take a second look", never as proof either way.
-- **"These posts are the same story" is done by an LLM.** It can group wrongly. On live data it sometimes folds several similar whale transfers into one vague story ("Large BTC transfers between exchanges"). `npm run eval` checks the grouping on 26 made-up, hand-labelled posts, including traps (a mint vs a burn of the same amount, a listing vs a delisting on the same exchange). It scored 100% precision and recall on 5 runs, but the set is small and I wrote it, so it is a sanity check and not a benchmark.
+- **"These posts are the same story" is done by an LLM, then checked by code.** The model groups posts; code drops any post that shares fewer than 2 specific words (names, tickers, numbers) with the others, so a loosely related post cannot add a false "channel agrees". I added that after a real case: a generic Binance SAFU notice was grouped with a separate $6.3B-hack post and showed "2 channels agree". It can still group wrongly. On live data it sometimes folds several similar whale transfers into one vague story ("Large BTC transfers between exchanges"). `npm run eval` checks the grouping on 26 made-up, hand-labelled posts, including traps (a mint vs a burn of the same amount, a listing vs a delisting on the same exchange). It scored 100% precision and recall on 5 runs, but the set is small and I wrote it, so it is a sanity check and not a benchmark.
 - **Speech accuracy, measured on synthesised speech only.** `npm run eval:voice` (macOS) speaks 10 reply sentences with 5 system voices, one fast run and two noisy runs, and scores the transcripts. Overall word error rate was 2.2% over 736 words (1.1% to 5.4% depending on the voice). Real mistakes it made: a name (`Maya` heard as `Meyer`), a brand (`Binance` heard as `Binnance` and `bill and's`), a verb that changes meaning (`I can join` heard as `I could join`), and a number written as `$45` where I said "forty five dollars". Computer voices are cleaner than people and white noise is easier than a real street, so **real-world accuracy will be worse**. I also spoke four free-form sentences through the simulator's real microphone and I judged all four transcripts correct, but that is informal and tiny, not a measurement. I have not measured the glasses' own microphone. This is why every spoken reply is shown back to you and needs a tap before it is sent.
 - **Not tested on real G2 glasses.** I tested in the Even Hub simulator and in a browser. Voice was tested end to end in the simulator, which captures the Mac's real microphone and sends the same `audioPcm` events the glasses do. That run used synthesised speech played into the mic, so treat live-voice accuracy and the glasses' own microphone as untested.
 - **It follows the public channels you list.** It can't read your private subscriptions. With one channel you'll only ever see `1 source only`.
@@ -66,7 +67,7 @@ Even G2 app (TypeScript, WebView)  <->  small Node backend  <->  Telegram, publi
 - `src/main.ts`: the glasses screens and gestures (tap, scroll, double-tap, microphone).
 - `server/server.mjs`: a zero-dependency backend. It reads **public** channel previews (`t.me/s/<channel>`), reads messages sent to *your own* bot, asks an OpenAI-compatible LLM to cluster stories and draft replies, and sends replies through your bot after you confirm. Keys live only here, never in the app.
 - `server/rules.mjs`: the scam-wording rules, the verdict logic and the "wave" counter. `server/cluster.mjs`: the story-grouping prompt and parser. Both are what the server runs and what the tests check.
-- `test/risk.test.mjs` (`npm test`, 16 tests, no network): rules, verdict, wave counting and the tolerant parser.
+- `test/risk.test.mjs` (`npm test`, 20 tests, no network): rules, verdict, wave counting and the tolerant parser.
 - `eval/` (`npm run eval`, `npm run eval:voice`, need an LLM key): the hand-labelled grouping check and the speech accuracy check described here. `server/stt.mjs` is the speech-to-text call.
 
 ## Run it
@@ -79,7 +80,7 @@ cp server/.env.example server/.env    # optional: with no keys it runs in demo m
 npm run server                         # backend on :8787
 npm run dev                            # app on :5173 (second terminal)
 npx evenhub-simulator http://localhost:5173   # third terminal
-npm test                               # 16 offline tests
+npm test                               # 20 offline tests
 npm run eval                           # story-grouping check (needs LLM key)
 ```
 

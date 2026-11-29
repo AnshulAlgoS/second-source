@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { riskOf, isSevere, verdict, waveInfo } from '../server/rules.mjs'
-import { parseGroups } from '../server/cluster.mjs'
+import { parseGroups, keepAgreeing, sharedCount, excerpt } from '../server/cluster.mjs'
 
 test('flags a classic giveaway scam with several reasons', () => {
   const r = riskOf('GIVEAWAY! Connect your wallet now to claim 100x airdrop, limited time')
@@ -53,3 +53,24 @@ test('parseGroups keeps complete stories when the reply was cut off', () => {
   assert.equal(g.length, 2)
 })
 test('parseGroups returns nothing for junk', () => assert.deepEqual(parseGroups('sorry I cannot'), []))
+
+test('keepAgreeing keeps a post that shares specifics (names, numbers)', () => {
+  const kept = keepAgreeing([
+    { text: 'WLFI token falls 95% as Justin Sun urges delisting' },
+    { text: 'Justin Sun calls for WLFI delisting after a 95% crash' },
+  ])
+  assert.equal(kept.length, 2)
+})
+test('keepAgreeing drops a post that only looks related', () => {
+  const kept = keepAgreeing([
+    { text: 'SAFU Update: Adjusting Fund Holdings. The Secure Asset Fund for Users is an emergency insurance fund.' },
+    { text: 'Binance co-CEO says the $6.3B hack may be linked to excessive permissions during an AI rollout.' },
+  ])
+  assert.equal(kept.length, 1)
+})
+test('sharedCount ignores filler words', () => assert.equal(sharedCount('JUST IN: the news markets', 'JUST IN: the news markets'), 0))
+
+test('excerpt strips channel boilerplate and shortens', () => {
+  assert.equal(excerpt('JUST IN: Binance founder CZ explores legal action against Netflix @WatcherGuru', 200), 'Binance founder CZ explores legal action against Netflix')
+  assert.ok(excerpt('x'.repeat(100), 20).length <= 20)
+})

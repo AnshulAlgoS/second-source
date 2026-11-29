@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import './env.mjs'
 import { LLM, llm } from './llm.mjs'
 import { riskOf, verdict, waveInfo } from './rules.mjs'
-import { clusterPosts } from './cluster.mjs'
+import { clusterPosts, keepAgreeing, excerpt } from './cluster.mjs'
 import { transcribe } from './stt.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
@@ -94,7 +94,7 @@ if (!DEMO) poll()
 // Reads PUBLIC channel previews (t.me/s/<name>), no login. Clusters same-news across channels,
 // and flags scam-style language with plain, explainable rules (not an AI guess).
 const CHANNELS = (process.env.CHANNELS || 'binance_announcements,whale_alert_io,tonblockchain').split(',').map(s => s.trim()).filter(Boolean)
-const decode = h => h.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ' ').replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim()
+const decode = h => h.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ' ').replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim()
 let feed = [], feedAt = 0
 async function scrape() {
   if (Date.now() - feedAt < 120000 && feed.length) return feed
@@ -121,14 +121,15 @@ async function buildStories() {
   if (!msgs.length) return { stories: [], stats }
   let groups = await clusterPosts(msgs, llm)
   const usedModel = groups.length > 0
-  if (!usedModel) { console.error('digest: LLM grouping unusable, falling back to one post per story'); groups = msgs.slice(0, 6).map(m => ({ ids: [m.i], headline: clip(m.text, 60), why: `@${m.ch}` })) }
+  if (!usedModel) { console.error('digest: LLM grouping unusable, falling back to one post per story'); groups = msgs.slice(0, 6).map(m => ({ ids: [m.i], headline: clip(m.text, 60) })) }
   const stories = groups.slice(0, 6).map(g => {
-    const ms = (g.ids || []).map(i => msgs[i]).filter(Boolean).sort((a, b) => a.ts - b.ts)   // oldest first
+    const ms = keepAgreeing((g.ids || []).map(i => msgs[i]).filter(Boolean).sort((a, b) => a.ts - b.ts))   // oldest first; drop posts that share no specifics
     if (!ms.length) return null
     const chs = [...new Set(ms.map(m => m.ch))]
     const v = verdict(ms.map(m => m.text))
     const trust = v.level === 'risk' ? 'risk' : v.level === 'caution' ? 'caution' : chs.length >= 2 ? 'corroborated' : 'single'
-    return { headline: clip(String(g.headline || ms[0].text), 64), why: clip(String(g.why || ''), 44), channels: chs, sources: ms.length, trust, flags: v.flags,
+    return { headline: clip(String(g.headline || ms[0].text), 64), why: `"${excerpt(ms[0].text)}"`,   // the first post's own words, not a model opinion
+             channels: chs, sources: ms.length, trust, flags: v.flags,
              link: `https://t.me/${ms[0].post}`, ageMin: Math.round((Date.now() - ms[0].ts) / 60000),
              first: { ch: ms[0].ch, at: ms[0].ts },
              then: chs.filter(c => c !== ms[0].ch).map(c => ({ ch: c, lagMin: Math.round((ms.find(m => m.ch === c).ts - ms[0].ts) / 60000) })) }
