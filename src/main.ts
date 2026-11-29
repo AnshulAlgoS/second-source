@@ -68,6 +68,7 @@ function screen(): string {
 let last = ''
 let timer: number | null = null
 function render() {
+  console.log(`[view] ${view}`)   // lets scripted tests check the screen before sending input
   const text = screen()
   setTranscript(text, '')
   if (timer !== null) return
@@ -146,6 +147,7 @@ async function stopListening() {
   if (view !== 'listening') return
   if (micTimer !== null) { clearTimeout(micTimer); micTimer = null }
   bridge.audioControl(false)
+  console.log(`[audio] ${chunks.length} frames, ${chunks.reduce((t, c) => t + c.length, 0)} bytes`)
   view = 'thinking'; render()
   await composeFromVoice({ pcm: b64(chunks) })
 }
