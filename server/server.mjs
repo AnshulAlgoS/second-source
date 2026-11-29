@@ -9,6 +9,7 @@ import './env.mjs'
 import { LLM, llm } from './llm.mjs'
 import { riskOf, verdict, waveInfo } from './rules.mjs'
 import { clusterPosts } from './cluster.mjs'
+import { transcribe } from './stt.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || ''
@@ -140,30 +141,6 @@ async function buildStories() {
 }
 
 // ---------- Voice: speech -> text -> reply written in the chat's context ----------
-const STT_MODEL = process.env.STT_MODEL || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'
-function wavFromPcm(pcm) { // PCM s16le, 16 kHz, mono
-  const h = Buffer.alloc(44)
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16)
-  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34)
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40)
-  return Buffer.concat([h, pcm])
-}
-async function transcribe(pcm) {
-  if (!LLM.base || !LLM.key) return null
-  try {
-    const r = await fetch(`${LLM.base.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${LLM.key}` },
-      body: JSON.stringify({ model: STT_MODEL, max_tokens: 200, temperature: 0, chat_template_kwargs: { enable_thinking: false },
-        messages: [{ role: 'user', content: [
-          { type: 'text', text: 'Transcribe this audio exactly. Output only the transcript, nothing else. If there is no speech, output NO_SPEECH.' },
-          { type: 'input_audio', input_audio: { data: wavFromPcm(pcm).toString('base64'), format: 'wav' } }] }] }),
-    })
-    if (!r.ok) { console.error('stt http', r.status); return null }
-    const t = ((await r.json()).choices?.[0]?.message?.content || '').trim()
-    return !t || /NO_SPEECH/.test(t) ? '' : t
-  } catch (e) { console.error('stt error', e.message); return null }
-}
-
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' }
 const send = (res, code, obj) => { res.writeHead(code, { ...cors, 'content-type': 'application/json' }); res.end(JSON.stringify(obj)) }
 const body = req => new Promise(ok => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => { try { ok(JSON.parse(b || '{}')) } catch { ok({}) } }) })
